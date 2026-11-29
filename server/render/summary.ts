@@ -3,6 +3,7 @@
 
 import { ipTypeText, pad, W, width, type IpReport, type Pair, type Renderer } from "./base"
 import type { HwData } from "./hw"
+import { dnsblHits } from "./ip"
 import type { IpcheckLocal } from "./local"
 import type { NetData } from "./net"
 import { classifyRoute } from "./route"
@@ -138,7 +139,7 @@ export function renderSummary(R: Renderer, parts: { hw: HwData | null, ip: IpRep
       b.push(`${zh ? "邮箱" : "mail"} ${vals.filter(Boolean).length}/${vals.length}`)
     }
     if (risk.dnsbl_checked) {
-      const n = Array.isArray(risk.dnsbl_listed) ? risk.dnsbl_listed.length : 0
+      const n = dnsblHits(risk).count
       b.push(`${zh ? "黑名单" : "blacklists"} ${tonePaint(String(n), n ? "warn" : "good")}`)
     }
     if (b.length) line("", b.join(" · "))

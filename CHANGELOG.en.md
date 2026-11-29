@@ -2,6 +2,12 @@
 
 New features and fixes in each release, newest first. Versions match the script's `-v` output.
 
+## v1.3.7 · 2026-11-29
+
+### Fixed
+
+- When an IP was on DNSBL blacklists, the Blacklists row and the summary showed it as not listed
+
 ## v1.3.6 · 2026-10-10
 
 ### Added

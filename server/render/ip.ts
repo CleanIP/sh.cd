@@ -25,6 +25,7 @@ const T = {
   positives: ["利好因素", "Positives"],
   dnsbl: ["黑名单", "Blacklists"],
   dnsblNone: ["未命中", "Not listed"],
+  dnsblCount: ["命中 {n} 个", "{n} listed"],
   platforms: ["平台适用", "Platform fit"],
 } satisfies Record<string, Pair>
 
@@ -39,6 +40,13 @@ const PLATFORMS: Array<[key: string, label: Pair]> = [
   ["facebook", ["Facebook", "Facebook"]], ["ecommerce", ["电商", "E-commerce"]], ["payment", ["支付", "Payments"]],
   ["gaming", ["游戏", "Gaming"]],
 ]
+
+/** DNSBL 命中: 后端可能只给数量 (dnsbl_count) 不给名单名称 (dnsbl_listed), 两者取大 */
+export function dnsblHits(risk: Record<string, any>): { names: string[], count: number } {
+  const names = Array.isArray(risk.dnsbl_listed) ? (risk.dnsbl_listed as unknown[]).filter((x): x is string => typeof x === "string") : []
+  const n = Number(risk.dnsbl_count)
+  return { names, count: Math.max(names.length, Number.isFinite(n) && n > 0 ? Math.floor(n) : 0) }
+}
 
 const grade = (score: number): Tone => (score >= 70 ? "good" : score >= 50 ? "warn" : "bad")
 
@@ -96,9 +104,11 @@ export function renderIpDetail(R: Renderer, r: FullReport): string[] {
     } else if (Array.isArray(pur.risk_factors) && pur.risk_factors.length) {
       put(L(T.factors), tonePaint(`! ${pur.risk_factors.length}`, "warn"))
     }
-    if (risk.dnsbl_checked) {
-      const listed = Array.isArray(risk.dnsbl_listed) ? (risk.dnsbl_listed as string[]) : []
-      put(L(T.dnsbl), listed.length ? tonePaint(fit(listed.join(" · "), VW), "warn") : tonePaint(L(T.dnsblNone), "good"))
+    // 多源检测里已有 DNSBL 一行时, 只在有名单名称可列时再单独列出, 避免与上面的结论重复或矛盾
+    const { names, count } = dnsblHits(risk)
+    if (risk.dnsbl_checked && (names.length || !checks.some((c) => c.key === "dnsbl"))) {
+      put(L(T.dnsbl), names.length ? tonePaint(fit(names.join(" · "), VW), "warn")
+        : count ? tonePaint(L(T.dnsblCount).replace("{n}", String(count)), "warn") : tonePaint(L(T.dnsblNone), "good"))
     }
     out.push(hr())
   }
