@@ -10,12 +10,13 @@
 #
 # 默认不安装任何软件、不修改系统, 只依赖 bash 与 curl。CPU / 内存跑分与硬盘读写需要 sysbench、fio,
 # 系统里没有时先询问, 同意才安装 (-y 直接安装); 不安装则用系统自带工具近似测量。
+# Debian / Ubuntu 退出时移除本次新装的检测工具与不再需要的新增依赖, 保留原有软件包。
 # 兼容 bash 3.2 (macOS 自带版本): 不用关联数组 / mapfile / ${var,,}; 变量后面紧跟中文或符号时要写 ${var}
 # (UTF-8 区域设置下 bash 3.2 会把后面字符的首字节当成变量名, 输出乱码)。
 #
 # 源码: https://github.com/CleanIP/sh.cd    许可: MIT
 
-VERSION="1.3.4"
+VERSION="1.3.6"
 API="${SHCD_API:-https://sh.cd}"
 
 UA_BROWSER='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36'
@@ -181,13 +182,19 @@ IS_LINUX=0
 
 TMP=$(mktemp -d 2>/dev/null || mktemp -d -t shcd)
 BENCH_FILE=""
+BENCH_PM=""
+BENCH_SUDO=""
+BENCH_PACKAGES=""
 cleanup() {
+	local exit_code=$?
 	# shellcheck disable=SC2086
 	pids=$(jobs -p 2>/dev/null)
 	[ -n "$pids" ] && kill -9 $pids 2>/dev/null
 	[ -n "$BENCH_FILE" ] && rm -f "$BENCH_FILE" 2>/dev/null
 	[ -n "$GB_DIR" ] && rm -rf "$GB_DIR" 2>/dev/null
+	cleanup_bench_tools
 	rm -rf "$TMP"
+	return "$exit_code"
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
@@ -590,10 +597,88 @@ dimm_parse() {
 	}' >>"$d/fields"
 }
 
+# ── Debian / Ubuntu: 记录本次安装, 退出时限范围清理 ──────────────────────
+
+apt_package_snapshot() {
+	local dest="$1"
+	LC_ALL=C dpkg-query -W -f '${db:Status-Status} ${binary:Package} ${db:Status-Eflag}\n' >"$dest.raw" 2>/dev/null || return 1
+	# 半安装状态也算原有包, 不能把安装前已存在但没配置完成的包认作本次新增。
+	awk '$1 != "not-installed" && $1 != "config-files" && $2 ~ /^[a-z0-9][a-z0-9+.:_-]*$/ { print $2 }' "$dest.raw" >"$dest.list" || return 1
+	sort -u "$dest.list" >"$dest.new" && mv "$dest.new" "$dest"
+}
+
+apt_record_new_packages() {
+	[ -f "$TMP/packages.before" ] || return 1
+	apt_package_snapshot "$TMP/packages.after" || return 1
+	# 同名包的其他架构也保留, 避免不带架构的卸载参数选中原有版本。
+	awk 'FILENAME == ARGV[1] { p=$0; sub(/:.*/, "", p); old[p]=1; next }
+		{ p=$0; sub(/:.*/, "", p); if (!old[p]) print $0 }' "$TMP/packages.before" "$TMP/packages.after" >"$TMP/packages.added.new" &&
+		mv "$TMP/packages.added.new" "$TMP/packages.added"
+}
+
+apt_remove_new_packages() {
+	[ "$#" -gt 0 ] || return 0
+	# 关闭 APT 配置里的自动清理; 先检查解析后的完整删除计划, 禁止连带删除原有包或安装其他包。
+	if ! $BENCH_SUDO env LC_ALL=C DEBIAN_FRONTEND=noninteractive apt-get -s \
+		-o APT::Get::AutomaticRemove=false -o APT::Get::Purge=false remove "$@" >"$TMP/packages.plan" 2>&1; then
+		return 1
+	fi
+	if ! awk 'FILENAME == ARGV[1] { p=$0; sub(/:.*/, "", p); added[p]=1; next }
+		$1 == "Inst" || $1 == "Conf" { bad=1 }
+		$1 == "Remv" || $1 == "Purg" { p=$2; sub(/:.*/, "", p); if (!added[p]) bad=1 }
+		END { exit bad ? 1 : 0 }' "$TMP/packages.added" "$TMP/packages.plan"; then
+		return 1
+	fi
+	$BENCH_SUDO env LC_ALL=C DEBIAN_FRONTEND=noninteractive apt-get -y -qq \
+		-o APT::Get::AutomaticRemove=false -o APT::Get::Purge=false remove "$@" >"$TMP/packages.remove.log" 2>&1
+}
+
+cleanup_bench_tools() {
+	local pkg tools="" deps=""
+	[ "$BENCH_PM" = apt-get ] && [ -f "$TMP/packages.before" ] || return 0
+	# 安装中断或部分成功时也重新读取包状态; 正常安装已有 added 记录, 不把后续其他安装算进来。
+	if [ ! -f "$TMP/packages.added" ] && ! apt_record_new_packages; then
+		printf '\n  %s\n' "$(t "无法读取包状态, 未自动卸载检测工具, 请检查:$BENCH_PACKAGES" "Cannot read package state; benchmark tools were left installed. Please check:$BENCH_PACKAGES")" >&2
+		return 0
+	fi
+	[ -s "$TMP/packages.added" ] || return 0
+	for pkg in $BENCH_PACKAGES; do
+		if awk -v wanted="$pkg" '{ p=$0; sub(/:.*/, "", p); if (p == wanted) found=1 } END { exit found ? 0 : 1 }' "$TMP/packages.added"; then
+			tools="$tools $pkg"
+		fi
+	done
+	progress_done
+	printf '\n  %s\n' "$(t "清理本次安装的检测工具与不再需要的新增依赖…" "Removing tools installed by this run and their unused new dependencies…")" >&2
+	if [ -n "$tools" ] && ! apt_remove_new_packages $tools; then
+		printf '  %s\n' "$(t "工具清理失败或会影响原有软件包, 清理未完成, 请手动检查剩余软件包:$tools" "Tool cleanup failed or would affect existing packages. Please check remaining packages:$tools")" >&2
+		return 0
+	fi
+	# autoremove 只模拟: 从结果里筛出本次新增的包, 再逐范围卸载, 不执行全系统 autoremove。
+	if ! $BENCH_SUDO env LC_ALL=C apt-get -s autoremove >"$TMP/packages.autoremove" 2>&1; then
+		printf '  %s\n' "$(t "无法检查新增依赖是否仍被使用, 已保留这些依赖。" "Could not check whether new dependencies are still needed; left them installed.")" >&2
+		return 0
+	fi
+	# 优先匹配完整架构名; APT 省略架构时只在候选唯一时匹配, 不猜测删除另一架构。
+	deps=$(awk 'FILENAME == ARGV[1] { added[$0]=1; next }
+		$1 == "Remv" { planned[$2]=1 }
+		END {
+			for (p in planned) {
+				if (p in added) { print p; continue }
+				n=0; candidate=""
+				for (pkg in added) { base=pkg; sub(/:.*/, "", base); if (base == p && !(pkg in planned)) { candidate=pkg; n++ } }
+				if (n == 1) print candidate
+			}
+		}' "$TMP/packages.added" "$TMP/packages.autoremove")
+	if [ -n "$deps" ] && ! apt_remove_new_packages $deps; then
+		printf '  %s\n' "$(t "新增依赖清理失败或会影响其他软件, 清理未完成, 请手动检查剩余软件包:$deps" "New dependency cleanup failed or would affect other software. Please check remaining packages:$deps")" >&2
+	fi
+	return 0
+}
+
 # ── 跑分工具: 缺 sysbench / fio 时询问安装 ────────────────────────────────
 
 ensure_bench_tools() {
-	local missing="" pkgs="" sudo="" ans pm rc
+	local missing="" pkgs="" sudo="" ans pm rc pkg new_pkgs=""
 	[ "$IS_LINUX" = 1 ] || return 0
 	if ! skipped bench; then
 		command -v sysbench >/dev/null 2>&1 || { missing="$missing sysbench"; pkgs="$pkgs sysbench"; }
@@ -616,6 +701,7 @@ ensure_bench_tools() {
 		progress_done
 		printf '\n  %s%s%s %s\n' "$C_Y" "!" "$C_0" "$(t "缺少测试工具:$missing" "Missing benchmark tools:$missing")"
 		printf '    %s\n' "$(t "用于 CPU 跑分、硬盘读写与物理机的硬盘健康、内存条信息; 不安装则跳过或用系统自带工具近似测量" "Used for CPU scores, disk I/O, and disk health / memory modules on bare metal; without them those parts are skipped or approximated")"
+		[ "$pm" = apt-get ] && printf '    %s\n' "$(t "本次新装的工具与不再需要的新增依赖会在退出时自动移除, 原有软件包保留。" "Tools installed by this run and unused new dependencies are removed on exit; existing packages are kept.")"
 		printf '    %s [Y/n] ' "$(t "现在用 $pm 安装? 15 秒不回答默认安装" "Install with $pm now? Defaults to yes in 15 s")"
 		# 超时按默认 (安装) 继续, 一键全检无人值守时不卡在这里; 读不到终端才当作不安装
 		read -r -t 15 ans 2>/dev/null </dev/tty
@@ -623,11 +709,34 @@ ensure_bench_tools() {
 		if [ "$rc" -gt 128 ]; then ans=y; printf '\n'; elif [ "$rc" != 0 ]; then ans=n; fi
 		case "$ans" in n | N | no | No) return 0 ;; esac
 	fi
+	if [ "$pm" = apt-get ]; then
+		if ! apt_package_snapshot "$TMP/packages.before"; then
+			printf '  %s\n' "$(t "无法记录安装前的软件包状态, 已跳过自动安装。" "Cannot record existing packages; automatic installation skipped.")" >&2
+			return 0
+		fi
+		# APT 安装会配置其他挂起的包; 原有包未完成配置或需要修复时不启动任何 APT 操作。
+		if ! awk '$3 == "reinstreq" || ($1 != "installed" && $1 != "not-installed" && $1 != "config-files") { bad=1 }
+			END { exit bad ? 1 : 0 }' "$TMP/packages.before.raw"; then
+			printf '  %s\n' "$(t "原有软件包尚未配置完成或需要修复, 已跳过自动安装, 请先检查 dpkg 状态。" "Existing packages are not fully configured or require repair; automatic installation skipped. Please check dpkg state first.")" >&2
+			return 0
+		fi
+		# 命令不在 PATH 不代表包没装; 不重新请求原有包, 避免改变其手动 / 自动安装标记。
+		for pkg in $pkgs; do
+			if ! awk -v wanted="$pkg" '{ p=$0; sub(/:.*/, "", p); if (p == wanted) found=1 } END { exit found ? 0 : 1 }' "$TMP/packages.before"; then
+				new_pkgs="$new_pkgs $pkg"
+			fi
+		done
+		pkgs=$new_pkgs
+		[ -n "$pkgs" ] || return 0
+		BENCH_PM=$pm
+		BENCH_SUDO=$sudo
+		BENCH_PACKAGES=$pkgs
+	fi
 	progress "$(t "安装$pkgs …" "Installing$pkgs …")"
 	case "$pm" in
 	apt-get)
-		$sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq $pkgs >/dev/null 2>&1 ||
-			{ $sudo apt-get update -qq >/dev/null 2>&1 && $sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq $pkgs >/dev/null 2>&1; }
+		$sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends --no-remove --no-upgrade $pkgs >/dev/null 2>&1 ||
+			{ $sudo apt-get update -qq >/dev/null 2>&1 && $sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends --no-remove --no-upgrade $pkgs >/dev/null 2>&1; }
 		;;
 	dnf | yum)
 		case "$pkgs" in *sysbench*) $sudo "$pm" install -y -q epel-release >/dev/null 2>&1 ;; esac
@@ -637,6 +746,9 @@ ensure_bench_tools() {
 	pacman) $sudo pacman -Sy --noconfirm $pkgs >/dev/null 2>&1 ;;
 	zypper) $sudo zypper -n -q install $pkgs >/dev/null 2>&1 ;;
 	esac
+	if [ "$pm" = apt-get ] && ! apt_record_new_packages; then
+		printf '  %s\n' "$(t "安装后包状态读取失败, 退出时会重试清理。" "Could not read package state after installation; cleanup will retry on exit.")" >&2
+	fi
 	progress_done
 }
 

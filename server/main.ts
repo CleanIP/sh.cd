@@ -4,7 +4,7 @@
 //   POST /report      生成报告 (server/report.ts)
 //   POST /dns/start   DNS 出口检测: 发一个一次性子域名
 //   GET  /changelog   更新日志: 浏览器给网页, curl 给 Markdown 纯文本 (server/changelog.ts)
-//   GET  /results/<编号>[.md|.txt]   检测结果页 (server/results.ts)
+//   GET  /results/<编号>[.md|.txt|.ansi]   检测结果页 (server/results.ts)
 //   GET  /fonts/*    官网字体 Ioskeley Mono (SIL OFL 1.1, 授权文本 /fonts/OFL.txt)
 //   GET  /brand/cleanip-logo.svg   CleanIP logo
 //   GET  /healthz
@@ -58,8 +58,8 @@ function htmlPage(html: string, lang: ReturnType<typeof langOf>, headers: Record
       "cache-control": "no-store",
       "x-content-type-options": "nosniff",
       "referrer-policy": "no-referrer",
-      // 页面有内联样式与脚本 (无外部 JS, 只有统计像素), 粗 CSP 防被第三方嵌入与混入资源
-      "content-security-policy": "default-src 'self'; base-uri 'self'; img-src 'self' data:; font-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline' https://analytics.cleanip.io; frame-ancestors 'self'",
+      // 首页加载自有统计脚本，允许它向同一统计服务上报，其余资源保持原有限制。
+      "content-security-policy": "default-src 'self'; base-uri 'self'; img-src 'self' data:; font-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline' https://stats.cleanip.io; connect-src 'self' https://stats.cleanip.io; frame-ancestors 'self'",
       ...headers,
     },
   })
@@ -121,7 +121,7 @@ const server = Bun.serve({
       return new Response(changelogText(lang), { headers: { ...headers, "content-type": "text/plain; charset=utf-8" } })
     }
 
-    const result = /^\/results\/([^/.]+)(\.md|\.txt)?$/.exec(url.pathname)
+    const result = /^\/results\/([^/.]+)(\.md|\.txt|\.ansi)?$/.exec(url.pathname)
     if (result && (req.method === "GET" || req.method === "HEAD")) {
       const r = loadResult(result[1]!)
       const html = (req.headers.get("accept") || "").includes("text/html") && !result[2] && !url.searchParams.has("raw")
@@ -137,6 +137,9 @@ const server = Bun.serve({
       }
       if (result[2] === ".md") {
         return new Response(resultMarkdown(r), { headers: { ...headers, "content-type": "text/markdown; charset=utf-8", "content-disposition": `inline; filename="sh.cd-${r.id}.md"` } })
+      }
+      if (result[2] === ".ansi") {
+        return new Response(resultText(r, true), { headers: { ...headers, "content-type": "text/plain; charset=utf-8", "content-disposition": `attachment; filename="sh.cd-${r.id}.ansi"` } })
       }
       if (html) return htmlPage(resultPage(r, lang), lang, headers)
       // 终端里看: curl / wget 默认带颜色, ?color=0 / 1 手动指定; .txt 始终不带颜色 (与终端报告同一规则)

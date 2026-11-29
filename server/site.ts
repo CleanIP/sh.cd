@@ -325,8 +325,8 @@ export function href(page: Page, lang: Lang, hash = "", path = PATHS[page]): str
   return `${path}${lang === "en" ? "?lang=en" : ""}${hash}`
 }
 
-// 访问统计 (analytics.cleanip.io), 目前只放首页
-const ANALYTICS = '<script defer src="https://analytics.cleanip.io/script.js" data-website-id="ee95bfe4-44e4-42d4-8660-f8dd98163bc9"></script>'
+// 访问统计 (stats.cleanip.io), 目前只放首页
+const ANALYTICS = '<script defer src="https://stats.cleanip.io/script.js" data-website-id="ee95bfe4-44e4-42d4-8660-f8dd98163bc9"></script>'
 
 export function pageHead(lang: Lang, page: Page, title: string, description: string, extraCss = "", opts: { path?: string, noindex?: boolean, analytics?: boolean } = {}): string {
   const url = `https://sh.cd${href(page, lang, "", opts.path)}`

@@ -121,6 +121,7 @@ const COPY: Record<Lang, Copy> = {
     require: [
       "bash 3.2 及以上与 curl；Linux 上检测最完整，macOS 可测 IP 质量和大部分网络项目。",
       "CPU / 内存跑分与硬盘读写需要 sysbench、fio，物理机读硬盘健康与内存条还需要 smartmontools、dmidecode：缺少时开始前询问一次，15 秒不回答默认安装；不安装则跳过或用系统自带工具近似测量。",
+      "Debian / Ubuntu 会在退出时清理本次通过 APT 新装的检测工具和不再需要的新增依赖，保留原有软件；其他包管理器安装的工具目前保留。",
       "除此之外不安装任何软件、不修改系统；硬盘测试的临时文件与 Geekbench 程序测完即删。",
     ],
     privacyTitle: "会发送哪些数据",
@@ -198,6 +199,7 @@ const COPY: Record<Lang, Copy> = {
     require: [
       "bash 3.2+ and curl. Most complete on Linux; macOS covers IP quality and most network checks.",
       "Benchmarks need sysbench and fio; on bare metal, disk health and memory modules also need smartmontools and dmidecode. You are asked once before starting, and they install by default after 15 s. Without them those parts are skipped or measured roughly with built-in tools.",
+      "On Debian / Ubuntu, tools installed through APT by this run and unused new dependencies are removed on exit; existing software is kept. Tools installed by other package managers are currently kept.",
       "Nothing else is installed or changed; disk test files and Geekbench are removed afterwards.",
     ],
     privacyTitle: "What is sent",

@@ -2,6 +2,23 @@
 
 New features and fixes in each release, newest first. Versions match the script's `-v` output.
 
+## v1.3.6 · 2026-10-10
+
+### Added
+
+- Copy colored ANSI code blocks from result pages for forums that support ANSI, or download a colored `.ansi` report file
+
+### Fixed
+
+- On Debian / Ubuntu, remove tools installed through APT by this run and their unused new dependencies after checks or interruption, while keeping existing packages; report cleanup failures
+- Skip automatic installation when existing APT packages are not fully configured or require repair, avoiding prompts about existing configuration during checks
+
+## v1.3.5 · 2026-10-08
+
+### Fixed
+
+- Restored homepage visit tracking after the server migration by switching to the current statistics service
+
 ## v1.3.4 · 2026-09-28
 
 ### Fixed

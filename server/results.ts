@@ -7,6 +7,7 @@
 //   GET /results/<编号>        浏览器给网页; curl / wget 给终端报告 (?color=0 去掉颜色)
 //   GET /results/<编号>.md     Markdown, 网页上「复制 Markdown」「下载 .md」用同一份
 //   GET /results/<编号>.txt    纯文本
+//   GET /results/<编号>.ansi   ANSI 彩色原文下载
 //
 // 存 $DATA_DIR/results/<编号前 2 位>/<编号>.json, 最后一次写入起保存 RESULTS_TTL_DAYS 天 (默认 365), 过期定时删除。
 // 访客可见文案不写实现细节。
@@ -226,7 +227,9 @@ const COPY = {
     heading: "服务器体检报告",
     copyLink: "复制链接",
     copyMd: "复制 Markdown",
+    copyAnsi: "复制 ANSI",
     downloadMd: "下载 .md",
+    downloadAnsi: "下载 .ansi",
     plain: "纯文本",
     copied: "已复制",
     copySection: "复制本段",
@@ -259,7 +262,9 @@ const COPY = {
     heading: "Server check-up report",
     copyLink: "Copy link",
     copyMd: "Copy Markdown",
+    copyAnsi: "Copy ANSI",
     downloadMd: "Download .md",
+    downloadAnsi: "Download .ansi",
     plain: "Plain text",
     copied: "Copied",
     copySection: "Copy section",
@@ -307,9 +312,9 @@ function sectionTitle(r: StoredResult, key: SectionKey, lang: Lang): string {
 const totalDur = (r: StoredResult) => r.sections.reduce((s, x) => s + (x.key === "summary" ? 0 : x.dur ?? 0), 0)
 
 /** 去掉阶段标题条与首尾空行 (Markdown 里标题另写) */
-function bodyText(s: Section): string {
-  const lines = s.plain.split("\n").map((l) => l.replace(/\s+$/, ""))
-  if (lines[0]?.startsWith("  ██  ")) lines.shift()
+function bodyText(s: Section, color = false): string {
+  const lines = (color ? s.ansi : s.plain).split("\n").map((l) => l.replace(/\s+$/, ""))
+  if (lines[0]?.replace(/\x1b\[[\d;]*m/g, "").startsWith("  ██  ")) lines.shift()
   while (lines.length && !lines[0]) lines.shift()
   while (lines.length && !lines[lines.length - 1]) lines.pop()
   return lines.join("\n")
@@ -334,7 +339,7 @@ export function resultText(r: StoredResult, color: boolean): string {
 
 // —— Markdown ——
 
-export function resultMarkdown(r: StoredResult): string {
+export function resultMarkdown(r: StoredResult, format: "text" | "ansi" = "text"): string {
   const zh = r.lang === "zh"
   const t = COPY[r.lang]
   const took = totalDur(r)
@@ -347,7 +352,10 @@ export function resultMarkdown(r: StoredResult): string {
     `- ${t.online}: ${resultUrl(r.id)}`,
   ]
   for (const s of ordered(r, PAGE_ORDER)) {
-    out.push("", `## ${sectionTitle(r, s.key, r.lang)}${s.dur ? ` · ${t.took} ${fmtDur(s.dur, zh)}` : ""}`, "", "```text", bodyText(s), "```")
+    const body = bodyText(s, format === "ansi")
+    // 检测字段可能带反引号; 围栏比内容里最长的反引号串多一位, 避免提前结束代码块。
+    const fence = "`".repeat((body.match(/`+/g) || []).reduce((length, run) => Math.max(length, run.length + 1), 3))
+    out.push("", `## ${sectionTitle(r, s.key, r.lang)}${s.dur ? ` · ${t.took} ${fmtDur(s.dur, zh)}` : ""}`, "", `${fence}${format}`, body, fence)
   }
   out.push("", "---", "", t.mdFooter, "")
   return out.join("\n")
@@ -441,7 +449,7 @@ const SCRIPT = (t: typeof COPY["zh"] | typeof COPY["en"]) => `
   document.querySelectorAll("[data-action]").forEach(function (btn) {
     btn.addEventListener("click", function () {
       var a = btn.getAttribute("data-action");
-      var text = a === "link" ? data.url : a === "md" ? data.md : a === "section" ? data.plain[current()] : btn.getAttribute("data-copy");
+      var text = a === "link" ? data.url : a === "md" ? data.md : a === "ansi" ? data.ansi : a === "section" ? data.plain[current()] : btn.getAttribute("data-copy");
       copyText(text).then(function () { flash(btn); });
     });
   });
@@ -484,6 +492,7 @@ export function resultPage(r: StoredResult, lang: Lang): string {
   const data = {
     url,
     md: resultMarkdown(r),
+    ansi: resultMarkdown(r, "ansi"),
     first: sections[0]?.key ?? "",
     plain: Object.fromEntries(sections.map((s) => [s.key, bodyText(s)])),
   }
@@ -505,7 +514,9 @@ ${siteHeader(lang, "results", path)}
     <div class="actions">
       <button class="act primary" type="button" data-action="link">${icon("link", 16)}<span class="label">${t.copyLink}</span></button>
       <button class="act" type="button" data-action="md">${icon("copy", 16)}<span class="label">${t.copyMd}</span></button>
+      <button class="act" type="button" data-action="ansi">${icon("copy", 16)}<span class="label">${t.copyAnsi}</span></button>
       <a class="act" href="${path}.md" download="sh.cd-${r.id}.md">${icon("download", 16)}<span class="label">${t.downloadMd}</span></a>
+      <a class="act" href="${path}.ansi" download="sh.cd-${r.id}.ansi">${icon("download", 16)}<span class="label">${t.downloadAnsi}</span></a>
       <a class="act quiet" href="${path}.txt">${icon("file", 16)}<span class="label">${t.plain}</span></a>
     </div>
   </div>

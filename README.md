@@ -107,6 +107,7 @@ bash <(curl -Ls https://sh.cd) -A -E -j > report.json
 
 - 浏览器打开：按总览 / 硬件 / IP / 网络 / 回程分页查看，顶部列出硬件、IP、三网回程、带宽要点
 - 一键「复制链接」「复制 Markdown」「下载 .md」，Markdown 每一项是一个代码块，贴到论坛或文档里排版不乱
+- 「复制 ANSI」保留报告颜色，并按项目包成 `ansi` 代码块，适合支持 ANSI 的论坛；「下载 .ansi」保存带颜色控制符的原始报告。论坛需要支持 ANSI 渲染才会显示颜色，不支持时使用普通 Markdown
 - 终端里查看：`curl -s https://sh.cd/results/<编号>`；纯文本 `<编号>.txt`、Markdown `<编号>.md`
 - 报告里本机网段的 IP 只显示前两段；结果页不进搜索引擎，保存 365 天
 - 不想保存加 `-P`；`-j` 输出 JSON 时也不保存
@@ -117,6 +118,7 @@ bash <(curl -Ls https://sh.cd) -A -E -j > report.json
 
 - bash 3.2 及以上与 curl；Linux 上检测最完整，macOS 可以跑 IP 质量和大部分网络检测
 - CPU / 内存跑分与硬盘读写需要 `sysbench`、`fio`；物理机读硬盘 SMART 与内存条还需要 `smartmontools`、`dmidecode`。系统里没有时开始前询问一次，同意（或 15 秒不回答）才用系统的包管理器安装（需要 root 或免密 sudo）；不安装则跳过或用 openssl 与 dd 近似测量
+- Debian / Ubuntu 使用 APT 安装时，会记录原有软件包，正常结束或 Ctrl+C 退出时移除本次新装的检测工具及不再需要的新增依赖；原有工具与历史依赖保留。原有包未配置完成或需要修复时跳过自动安装，避免触发旧配置确认。清理失败会提示手动检查。其他包管理器安装的工具目前保留，需要时自行卸载
 - 除此之外不安装任何软件、不修改系统；硬盘测试与 Geekbench 在当前目录（不可写时换家目录等）写入临时文件，测完删除
 
 使用代理（`-x`）时，网络质量测的是本机而不是代理，所以会跳过；邮件端口检测也会跳过。
@@ -206,3 +208,5 @@ bash <(curl -Ls https://sh.cd) -E
 ```
 
 Run it in a terminal to open the menu. The full check-up runs hardware → IP → network straight through, shows each section as soon as it finishes, and ends with a one-screen summary. Requires bash (3.2+) and curl; sysbench and fio (plus smartmontools and dmidecode on bare metal) are installed only if you agree (or with `-y`). `-g` adds Geekbench 6 (results are uploaded publicly to Geekbench Browser) and `-p` adds speed tests to Chinese provinces; menu option 2 / `-A -d` runs everything. Each run ends with a shareable results page (`https://sh.cd/results/<id>`) with one-click link and Markdown export; add `-P` to skip it. Run with `-h` for all options.
+
+On Debian / Ubuntu, tools installed through APT by this run and their unused new dependencies are removed on normal exit or Ctrl+C. Existing tools and unrelated dependencies are kept; cleanup failures are reported. Automatic installation is skipped when existing packages are not fully configured or require repair, avoiding prompts about existing configuration. Tools installed by other package managers are currently kept.
