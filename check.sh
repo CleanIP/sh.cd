@@ -16,7 +16,7 @@
 #
 # 源码: https://github.com/CleanIP/sh.cd    许可: MIT
 
-VERSION="1.3.7"
+VERSION="1.3.8"
 API="${SHCD_API:-https://sh.cd}"
 
 UA_BROWSER='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36'
@@ -30,6 +30,7 @@ PROXY=""
 IFACE=""
 JSON=0
 PRIVATE=0
+MARKET=""
 OPT_NOCOLOR=0
 DEEP=0
 AUTO_YES=0
@@ -71,6 +72,7 @@ Run without options in a terminal to open the menu.
   -S LIST       Skip: bench,media,mail,dns,latency,route,speed
   -j            JSON output (no results page)
   -P            Don't create a results page (sh.cd/results/…)
+  -m CODE       CleanIP Market check-up: send the results to the listing or order with this code
   -n            No colors
   -l zh|en      Language (-E = English)
   -h / -v       Help / version
@@ -102,6 +104,7 @@ sh.cd v$VERSION — CleanIP 服务器全面体检: 硬件与性能 · IP 质量 
   -S LIST       跳过部分检测: bench,media,mail,dns,latency,route,speed
   -j            输出 JSON (不生成结果页)
   -P            不生成结果页 (sh.cd/results/…)
+  -m 码         CleanIP 交易市场体检: 结果提交给这个码对应的商品或订单
   -n            不显示颜色
   -l zh|en      语言 (-E 等同 -l en)
   -h / -v       帮助 / 版本
@@ -117,7 +120,7 @@ for a in "$@"; do case "$a" in -E | -len* | -lEN*) LANG_OPT=en ;; esac; done
 add_stage() { case " $STAGES " in *" $1 "*) ;; *) STAGES="$STAGES $1" ;; esac; }
 
 # -a / -s 是 v0.2 的参数 (全国延迟 / 测速), 现在网络质量默认就包含, 保留兼容
-while getopts ":HINAdgpRcy46x:i:asS:jPnl:Ehv" opt; do
+while getopts ":HINAdgpRcy46x:i:asS:jPm:nl:Ehv" opt; do
 	case "$opt" in
 	H) add_stage hw ;;
 	I) add_stage ip ;;
@@ -137,6 +140,7 @@ while getopts ":HINAdgpRcy46x:i:asS:jPnl:Ehv" opt; do
 	S) SKIP="$SKIP$OPTARG," ;;
 	j) JSON=1 ;;
 	P) PRIVATE=1 ;;
+	m) MARKET="$OPTARG" ;;
 	n) OPT_NOCOLOR=1 ;;
 	l) case "$OPTARG" in en* | EN*) LANG_OPT=en ;; *) LANG_OPT=zh ;; esac ;;
 	E) LANG_OPT=en ;;
@@ -146,6 +150,20 @@ while getopts ":HINAdgpRcy46x:i:asS:jPnl:Ehv" opt; do
 	*) usage >&2; exit 2 ;;
 	esac
 done
+
+# 交易市场体检 (-m): 要保存结果页才能提交, 检测的必须是本机出口; 没指定检测项时跑一键全检
+if [ -n "$MARKET" ]; then
+	case "$MARKET" in *[!A-Za-z0-9]*) MARKET_BAD=1 ;; *) [ "${#MARKET}" -ge 8 ] && [ "${#MARKET}" -le 16 ] || MARKET_BAD=1 ;; esac
+	if [ -n "${MARKET_BAD:-}" ]; then
+		printf '%s\n' "$(t "-m 后面的码不对, 请从交易市场页面复制完整命令" "Invalid code after -m; copy the full command from the market page")" >&2
+		exit 2
+	fi
+	if [ "$PRIVATE" = 1 ] || [ "$JSON" = 1 ] || [ -n "$PROXY" ]; then
+		printf '%s\n' "$(t "-m 不能与 -P、-j、-x 同时使用" "-m cannot be combined with -P, -j or -x")" >&2
+		exit 2
+	fi
+	[ -z "$STAGES" ] && { add_stage hw; add_stage ip; add_stage net; FULL=1; }
+fi
 
 skipped() { case "$SKIP" in *",$1,"*) return 0 ;; esac; return 1; }
 
@@ -2360,6 +2378,7 @@ post_report() {
 	[ "$JSON" = 1 ] && args+=(-d format=json)
 	[ -n "$PROXY" ] && args+=(-d via=proxy)
 	[ -n "$RUN_KEY" ] && args+=(-d "run=$RUN_KEY")
+	[ -n "$RUN_KEY" ] && [ -n "$MARKET" ] && args+=(-d "market=$MARKET")
 	while IFS= read -r line; do
 		[ -n "$line" ] && args+=(--data-urlencode "$line")
 	done <"$file"

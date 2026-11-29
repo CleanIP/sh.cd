@@ -2,6 +2,12 @@
 
 New features and fixes in each release, newest first. Versions match the script's `-v` output.
 
+## v1.3.8 · 2026-11-29
+
+### Added
+
+- `-m CODE`: send this check-up to a listing or order on the CleanIP Market
+
 ## v1.3.7 · 2026-11-29
 
 ### Fixed
