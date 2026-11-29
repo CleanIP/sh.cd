@@ -7,6 +7,7 @@ New features and fixes in each release, newest first. Versions match the script'
 ### Fixed
 
 - When an IP was on DNSBL blacklists, the Blacklists row and the summary showed it as not listed
+- The international latency legend now includes the 50–200 ms band
 
 ## v1.3.6 · 2026-10-10
 

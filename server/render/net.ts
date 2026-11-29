@@ -268,7 +268,7 @@ const T = {
   speedStall: ["节点受限", "Throttled"],
   noNode: ["暂无境外可用的测速节点", "No test server reachable from abroad"],
   intl: ["国际延迟", "International latency"],
-  intlNote: ["TCP 握手 ms, 每点 10 次取中位数, 有丢包标黄, × 为超时; 绿<50 · 黄200–400 · 红>400ms", "TCP handshake ms, median of 10 per point, loss in yellow, × = timeout; green <50 · yellow 200–400 · red >400 ms"],
+  intlNote: ["TCP 握手 ms, 每点 10 次取中位数, 有丢包标黄, × 为超时; 绿<50 · 本色50–200 · 黄200–400 · 红>400ms", "TCP handshake ms, median of 10 per point, loss in yellow, × = timeout; green <50 · plain 50–200 · yellow 200–400 · red >400 ms"],
   detail: ["回程路由详情", "Hop-by-hop return routes"],
   private: ["内网", "private"],
 } satisfies Record<string, Pair>
