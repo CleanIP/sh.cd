@@ -89,6 +89,13 @@ export interface HopInfo {
 
 const IPV4 = String.raw`(?:\d{1,3}\.){3}\d{1,3}`
 
+/** 旧脚本采样 5 次，新脚本采样 10 次。0 表示该次丢包。 */
+function latencySamples(field: unknown): Array<number | null> | null {
+  const value = str(field)
+  if (!/^\d{1,5}(\.\d)?(,\d{1,5}(\.\d)?){4,9}$/.test(value)) return null
+  return value.split(",").map((sample) => Number(sample) || null)
+}
+
 export function parseNet(body: Record<string, unknown>): NetData | null {
   const keys = Object.keys(body)
   if (!keys.some((k) => /^(nt_|latc?6?_|late6?_|rtl?6?_|rte6?_|sp_|spc_|il_)/.test(k))) return null
@@ -109,18 +116,15 @@ export function parseNet(body: Record<string, unknown>): NetData | null {
   for (const [key, list] of [["lat", data.latency], ["lat6", data.latency6]] as const) {
     for (const [prov] of PROVINCES) {
       for (const carrier of CARRIERS) {
-        const v = str(body[`${key}_${prov}_${carrier}`])
-        // 采样数 5–10 (老脚本 5 次, 新脚本 10 次), 都收
-        if (!/^\d{1,5}(\.\d)?(,\d{1,5}(\.\d)?){4,9}$/.test(v)) continue
-        list.push({ province: prov, carrier, samples: v.split(",").map((x) => (Number(x) > 0 ? Number(x) : null)) })
+        const samples = latencySamples(body[`${key}_${prov}_${carrier}`])
+        if (samples) list.push({ province: prov, carrier, samples })
       }
     }
   }
 
   for (const [key, province, carrier, zh, en] of CITY_NODES) {
-    const v = str(body[`latc_${key}`])
-    if (!/^\d{1,5}(\.\d)?(,\d{1,5}(\.\d)?){4,9}$/.test(v)) continue
-    data.latencyCity.push({ key, province, carrier, zh, en, samples: v.split(",").map((x) => (Number(x) > 0 ? Number(x) : null)) })
+    const samples = latencySamples(body[`latc_${key}`])
+    if (samples) data.latencyCity.push({ key, province, carrier, zh, en, samples })
   }
 
   // IPv4 跳点 TTL:IP[:毫秒]; IPv6 地址本身带冒号, 用斜杠 TTL/IP[/毫秒]
@@ -189,9 +193,7 @@ export function parseNet(body: Record<string, unknown>): NetData | null {
           return { ttl: Number(ttl), ip: ip!, ...(ms ? { ms: Number(ms) } : {}) }
         })
       if (v !== "none" && !hops.length) continue
-      const lv = str(body[`${lat}_${prov}`])
-      // 采样数 5–10 (老脚本 5 次, 新脚本 10 次), 都收
-      const samples = /^\d{1,5}(\.\d)?(,\d{1,5}(\.\d)?){4,9}$/.test(lv) ? lv.split(",").map((x) => (Number(x) > 0 ? Number(x) : null)) : null
+      const samples = latencySamples(body[`${lat}_${prov}`])
       data.edu.push({ province: prov, v6, hops, samples })
     }
   }
@@ -211,8 +213,6 @@ const T = {
   title: ["网络质量", "Network quality"],
   local: ["本地策略", "Local policy"],
   nat: ["NAT", "NAT"],
-  open: ["公网直连", "Public IP"],
-  natted: ["在 NAT 后", "Behind NAT"],
   natFail: ["未测出 (出站 UDP 可能被拦截)", "Unknown (outbound UDP may be blocked)"],
   cnSpeed: ["分省测速", "Provincial speed (China)"],
   cnSpeedNote: ["下载 / 上传 Mbps · - 无节点 · 多数节点拦截境外来源", "Down / up Mbps · - no server · most block foreign traffic"],
@@ -263,7 +263,6 @@ const T = {
   speedNote: ["4 连接 × 预热 2 秒 + 计量 4 秒; 上传按写入字节计量, 短窗口可能偏高", "4 conns × 2 s warm-up + 4 s window; upload counts written bytes, may read high"],
   down: ["下载", "Download"],
   up: ["上传", "Upload"],
-  near: ["就近", "Nearby"],
   speedFail: ["连接失败", "Failed"],
   speedStall: ["节点受限", "Throttled"],
   noNode: ["暂无境外可用的测速节点", "No test server reachable from abroad"],

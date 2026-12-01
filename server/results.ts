@@ -20,7 +20,10 @@ import { HW_TITLE, type HwData } from "./render/hw"
 import { NET_TITLE, ROUTE_TITLE, type NetData } from "./render/net"
 import { bestBandwidth, CARRIER_SHORT, latencyAvg, routeTops, VIRT_SHORT } from "./render/summary"
 import { fmtBytes, fmtMbps, num } from "./render/util"
-import { ansiToHtml, escapeHtml, icon, pageHead, siteFooter, siteHeader } from "./site"
+import { copyScript, tabScript } from "./page-script"
+import {
+  COMMAND, COMMAND_CSS, REPORT_CSS, ansiToHtml, commandBox, escapeHtml, icon, pageHead, siteFooter, siteHeader,
+} from "./site"
 
 // 调用时再读 DATA_DIR: 测试里换临时目录
 const dir = () => resolve(process.env.DATA_DIR || "data", "results")
@@ -28,7 +31,6 @@ export const TTL_DAYS = Math.max(1, Number(process.env.RESULTS_TTL_DAYS) || 365)
 const TTL_MS = TTL_DAYS * 86_400_000
 const MAX_SECTIONS = 10
 const MAX_FILE = 2_000_000
-const COMMAND = "bash <(curl -Ls https://sh.cd)"
 
 export type SectionKey = "summary" | "hw" | "ip4" | "ip6" | "ipp" | "net" | "route"
 export type FactKey = "hw" | "ip" | "route" | "speed"
@@ -231,7 +233,6 @@ const COPY = {
     downloadMd: "下载 .md",
     downloadAnsi: "下载 .ansi",
     plain: "纯文本",
-    copied: "已复制",
     copySection: "复制本段",
     facts: { hw: "硬件", ip: "IP", route: "三网回程", speed: "带宽" } as Record<FactKey, string>,
     summaryDesc: "每项两行结论",
@@ -243,7 +244,6 @@ const COPY = {
       `在终端里查看: curl -s ${resultUrl(id)}`,
     ],
     runTitle: "检测你的服务器",
-    copy: "复制",
     tz: "UTC+8",
     took: "用时",
     version: "脚本版本",
@@ -266,7 +266,6 @@ const COPY = {
     downloadMd: "Download .md",
     downloadAnsi: "Download .ansi",
     plain: "Plain text",
-    copied: "Copied",
     copySection: "Copy section",
     facts: { hw: "Hardware", ip: "IP", route: "Routes to China", speed: "Bandwidth" } as Record<FactKey, string>,
     summaryDesc: "Two lines per section",
@@ -278,7 +277,6 @@ const COPY = {
       `View in a terminal: curl -s ${resultUrl(id)}`,
     ],
     runTitle: "Check your server",
-    copy: "Copy",
     tz: "UTC+8",
     took: "Took",
     version: "Script",
@@ -364,8 +362,7 @@ export function resultMarkdown(r: StoredResult, format: "text" | "ansi" = "text"
 // —— 网页 ——
 
 const CSS = `
-.result-hero { padding-block: var(--space-12) var(--space-8); }
-.result-hero h1 .dim { display: block; margin-top: var(--space-1); font-size: var(--text-lg); font-weight: 400; }
+.hero h1 .dim { display: block; margin-top: var(--space-1); font-size: var(--text-lg); font-weight: 400; }
 .rid { padding: 0 var(--space-2); border: 1px solid var(--color-neutral-300); border-radius: var(--radius-sm); color: var(--color-neutral-700); font-size: var(--text-xs); }
 .actions { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-6); }
 .act { display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); border: 1px solid var(--color-neutral-300); border-radius: var(--radius-md); background: var(--color-neutral-0); color: var(--color-neutral-900); font-size: var(--text-sm); font-weight: 600; line-height: 1.5; cursor: pointer; white-space: nowrap; }
@@ -381,7 +378,6 @@ const CSS = `
 .facts[data-n="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .facts[data-n="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .fact { display: grid; align-content: start; gap: var(--space-1); min-width: 0; padding: var(--space-4) var(--space-4) var(--space-4) 0; }
-.fact + .fact { padding-left: var(--space-4); border-left: 1px solid var(--color-neutral-200); }
 .fact-label { font-size: var(--text-xs); color: var(--color-neutral-500); }
 .fact-value { font-size: var(--text-base); font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
 .fact-sub { font-size: var(--text-xs); color: var(--color-neutral-500); overflow-wrap: anywhere; }
@@ -396,8 +392,7 @@ const CSS = `
 .result-notes .cmd code { font-size: var(--text-base); }
 .result-notes .notes li { overflow-wrap: anywhere; }
 @media (max-width: 720px) {
-  .result-hero { padding-block: var(--space-8) var(--space-6); }
-  .result-hero h1 .dim { font-size: var(--text-base); }
+  .hero h1 .dim { font-size: var(--text-base); }
   .facts, .facts[data-n="3"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fact:nth-child(odd) { padding-left: 0; border-left: 0; }
   .fact:nth-child(n + 3) { border-top: 1px solid var(--color-neutral-200); }
@@ -410,71 +405,17 @@ const CSS = `
 /** <script type="application/json"> 里的数据: 防止文本里的 </script> 提前结束标签 */
 const jsonScript = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c")
 
-const SCRIPT = (t: typeof COPY["zh"] | typeof COPY["en"]) => `
-(function () {
-  var el = document.getElementById("result-data");
-  var data = el ? JSON.parse(el.textContent) : { plain: {} };
-  function fallbackCopy(text) {
-    var ta = document.createElement("textarea");
-    ta.value = text; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
-    document.body.appendChild(ta); ta.select();
-    try { document.execCommand("copy"); } finally { document.body.removeChild(ta); }
-  }
-  // 剪贴板接口被浏览器拒绝 (未授权 / 页面不在前台) 时退回旧办法
-  function copyText(text) {
-    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text).catch(function () { fallbackCopy(text); });
-    fallbackCopy(text);
-    return Promise.resolve();
-  }
-  var ICON_CHECK = ${JSON.stringify(icon("check", 16))};
-  function flash(btn) {
-    var label = btn.querySelector(".label");
-    var iconEl = btn.querySelector(".icon");
-    if (!btn._orig) btn._orig = { label: label ? label.textContent : "", icon: iconEl ? iconEl.outerHTML : "" };
-    btn.classList.add("done");
-    if (iconEl) iconEl.outerHTML = ICON_CHECK;
-    if (label) label.textContent = ${JSON.stringify(t.copied)};
-    clearTimeout(btn._t);
-    btn._t = setTimeout(function () {
-      btn.classList.remove("done");
-      var cur = btn.querySelector(".icon");
-      if (cur && btn._orig.icon) cur.outerHTML = btn._orig.icon;
-      if (label) label.textContent = btn._orig.label;
-    }, 1600);
-  }
-  function current() {
-    var tab = document.querySelector('[role="tab"][aria-selected="true"]');
-    return tab ? tab.getAttribute("data-key") : data.first;
-  }
-  document.querySelectorAll("[data-action]").forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      var a = btn.getAttribute("data-action");
-      var text = a === "link" ? data.url : a === "md" ? data.md : a === "ansi" ? data.ansi : a === "section" ? data.plain[current()] : btn.getAttribute("data-copy");
-      copyText(text).then(function () { flash(btn); });
-    });
-  });
-
-  var tabs = Array.prototype.slice.call(document.querySelectorAll('[role="tab"]'));
-  function select(tab, focus) {
-    tabs.forEach(function (x) {
-      var on = x === tab;
-      x.setAttribute("aria-selected", on ? "true" : "false");
-      x.tabIndex = on ? 0 : -1;
-      document.getElementById(x.getAttribute("aria-controls")).hidden = !on;
-    });
-    if (focus) tab.focus();
-  }
-  tabs.forEach(function (tab, i) {
-    tab.addEventListener("click", function () { select(tab, false); });
-    tab.addEventListener("keydown", function (e) {
-      var d = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
-      if (!d) return;
-      e.preventDefault();
-      select(tabs[(i + d + tabs.length) % tabs.length], true);
-    });
-  });
-})();
-`
+const REPORT_COPY = `
+  const data = JSON.parse(document.getElementById("result-data").textContent);
+  bindCopy("[data-action]", function (btn) {
+    const action = btn.dataset.action;
+    if (action === "link") return data.url;
+    if (action === "section") {
+      const tab = document.querySelector('[role="tab"][aria-selected="true"]');
+      return data.plain[tab ? tab.dataset.key : data.first];
+    }
+    return data[action];
+  });`
 
 export function resultPage(r: StoredResult, lang: Lang): string {
   const t = COPY[lang]
@@ -497,12 +438,12 @@ export function resultPage(r: StoredResult, lang: Lang): string {
     plain: Object.fromEntries(sections.map((s) => [s.key, bodyText(s)])),
   }
 
-  return `${pageHead(lang, "results", t.title(r.id), t.description, CSS, { path, noindex: true })}
+  return `${pageHead(lang, "results", t.title(r.id), t.description, COMMAND_CSS + REPORT_CSS + CSS, { path, noindex: true })}
 <body>
 ${siteHeader(lang, "results", path)}
 
 <main class="wrap">
-  <div class="result-hero">
+  <div class="hero">
     <p class="eyebrow">${t.eyebrow}<span class="rid">${r.id}</span></p>
     <h1>${t.heading}${second ? `<span class="dim">${escapeHtml(second)}</span>` : ""}</h1>
     <ul class="meta">
@@ -543,10 +484,7 @@ ${siteHeader(lang, "results", path)}
       <div><h2 class="sub" id="notes-title">${t.notesTitle}</h2><ul class="notes">${t.notes(r.id).map((x) => `<li>${escapeHtml(x)}</li>`).join("")}</ul></div>
       <div>
         <h2 class="sub">${t.runTitle}</h2>
-        <div class="cmd">
-          <code><span class="prompt">$</span>${escapeHtml(COMMAND)}</code>
-          <button class="btn-primary" type="button" data-action="copy" data-copy="${escapeHtml(COMMAND)}">${icon("copy", 16)}<span class="label">${t.copy}</span></button>
-        </div>
+        ${commandBox(lang)}
       </div>
     </div>
   </section>
@@ -554,7 +492,8 @@ ${siteHeader(lang, "results", path)}
 
 ${siteFooter(lang)}
 <script type="application/json" id="result-data">${jsonScript(data)}</script>
-<script>${SCRIPT(t)}</script>
+<script>${copyScript(lang, REPORT_COPY)}
+${sections.length > 1 ? tabScript(false) : ""}</script>
 </body>
 </html>
 `
@@ -562,24 +501,21 @@ ${siteFooter(lang)}
 
 export function resultNotFoundPage(lang: Lang, path: string): string {
   const t = COPY[lang]
-  return `${pageHead(lang, "results", t.notFoundTitle, t.description, CSS, { path: "/results", noindex: true })}
+  return `${pageHead(lang, "results", t.notFoundTitle, t.description, COMMAND_CSS, { path: "/results", noindex: true })}
 <body>
 ${siteHeader(lang, "results", path)}
 
 <main class="wrap">
-  <div class="result-hero">
+  <div class="hero">
     <p class="eyebrow">${t.eyebrow} · 404</p>
     <h1>${t.notFound}</h1>
     <p class="lead">${t.notFoundLead}</p>
-    <div class="cmd">
-      <code><span class="prompt">$</span>${escapeHtml(COMMAND)}</code>
-      <button class="btn-primary" type="button" data-action="copy" data-copy="${escapeHtml(COMMAND)}">${icon("copy", 16)}<span class="label">${t.copy}</span></button>
-    </div>
+    ${commandBox(lang)}
   </div>
 </main>
 
 ${siteFooter(lang)}
-<script>${SCRIPT(t)}</script>
+<script>${copyScript(lang)}</script>
 </body>
 </html>
 `

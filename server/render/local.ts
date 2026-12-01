@@ -10,6 +10,7 @@
 
 import { pad, width, type Pair, type Renderer, type Tone } from "./base"
 import { classifyRoute, type RouteHop } from "./route"
+import { str } from "./util"
 
 export const MEDIA = [
   ["netflix", "Netflix", "stream"],
@@ -79,7 +80,10 @@ export interface DnsResolver {
   country?: string
 }
 
-const str = (v: unknown) => (typeof v === "string" ? v : "")
+/** 收到拒收响应也说明 25 端口可达。 */
+export function smtp25Open(mail: IpcheckLocal["mail"]): boolean | null {
+  return mail && Object.values(mail).some((status) => status !== "fail")
+}
 
 export function parseIpcheckFields(body: Record<string, unknown>): IpcheckLocal {
   const local: IpcheckLocal = { media: {}, mail: null, mail587: null, routes: [], speed: null, dnsUuid: null }
@@ -209,14 +213,13 @@ export function renderLocalSections(R: Renderer, local: IpcheckLocal, dns: DnsRe
 
   if (local.mail) {
     const results = MAIL.filter(([key]) => local.mail![key] !== undefined)
-    // 端口是否放行看有没有连上: 被拒收也说明 25 端口是通的
-    const anyOk = results.some(([key]) => local.mail![key] !== "fail")
+    const open = smtp25Open(local.mail)
     const anyReject = results.some(([key]) => local.mail![key] === "reject")
     out.push(title(T.mail))
-    out.push(row(L(T.port25), anyOk
+    out.push(row(L(T.port25), open
       ? badge(L(T.open), "good")
       : badge(L(T.blocked), "bad") + paint(`  ${L(T.blockedHint)}`, "gray")))
-    if (anyOk) {
+    if (open) {
       const mark = { ok: tonePaint("✓", "good"), reject: tonePaint("!", "warn"), fail: tonePaint("✗", "bad") }
       const marks = results.map(([key, name]) => pad(name, 9) + mark[local.mail![key]!])
       // 一行 3 个, 6 个挤一行会超出报告宽度; 名字补齐到同宽, 上下两行才对得齐

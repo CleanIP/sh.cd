@@ -81,6 +81,7 @@ describe("保存与展示", () => {
 
     const r = R.loadResult(id)!;
     expect(r.sections.map((s) => s.key)).toEqual(["hw"]);
+    expect(reply.body).toContain(r.sections[0]!.ansi);
     expect(r.sections[0]!.ansi).toContain("\x1b[");
     expect(r.sections[0]!.plain).not.toContain("\x1b[");
     expect(r.sections[0]!.plain).toContain("[KVM 虚拟机]");
@@ -89,10 +90,12 @@ describe("保存与展示", () => {
   });
 
   test("同一阶段再次提交替换而不是追加; 不带密钥或 JSON 输出不保存", async () => {
-    await post({ stage: "hw", stages: "1", run: KEY, ...HW, dur: "170" });
+    const reply = await post({ stage: "hw", stages: "1", run: KEY, color: "0", ...HW, dur: "170" });
     const r = R.loadResult(R.resultId(KEY))!;
     expect(r.sections).toHaveLength(1);
     expect(r.sections[0]!.dur).toBe(170);
+    expect(reply.body).toContain(r.sections[0]!.plain);
+    expect(r.sections[0]!.ansi).toContain("\x1b[");
 
     const other = "a".repeat(32);
     await post({ stage: "hw", stages: "1", run: other, format: "json", ...HW });

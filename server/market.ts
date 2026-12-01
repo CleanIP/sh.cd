@@ -14,11 +14,11 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { ipTypeText, type IpReport } from "./render/base"
 import type { HwData } from "./render/hw"
-import type { IpcheckLocal } from "./render/local"
+import { smtp25Open, type IpcheckLocal } from "./render/local"
 import type { NetData } from "./render/net"
 import { classifyRoute } from "./render/route"
-import { bestBandwidth, routeTops } from "./render/summary"
-import { median, num, rttSamples } from "./render/util"
+import { bestBandwidth, latencyAvg, routeTops } from "./render/summary"
+import { num } from "./render/util"
 import { resultId, resultUrl } from "./results"
 
 export const MARKET_CODE = /^[A-Za-z0-9]{8,16}$/
@@ -80,7 +80,7 @@ export function marketLocal(local: IpcheckLocal): Pick<MarketData, "media" | "sm
   for (const [k, v] of Object.entries(local.media)) media[k] = { status: v.status, region: v.region }
   return {
     media,
-    smtp25: local.mail ? Object.values(local.mail).some((s) => s === "ok") : null,
+    smtp25: smtp25Open(local.mail),
   }
 }
 
@@ -107,10 +107,8 @@ export function marketNet(net: NetData): MarketData["net"] {
   })
   const latency: Partial<Record<Carrier, number>> = {}
   for (const c of ["ct", "cu", "cm"] as const) {
-    const meds = net.latency.filter((x) => x.carrier === c)
-      .map((x) => median(rttSamples(x.samples).values.filter((s): s is number => s !== null)))
-      .filter((m): m is number => m !== null)
-    if (meds.length) latency[c] = Math.round(meds.reduce((s, m) => s + m, 0) / meds.length)
+    const average = latencyAvg(net.latency.filter((row) => row.carrier === c))
+    if (average !== null) latency[c] = average
   }
   const bw = bestBandwidth(net)
   return { nat: net.nat?.kind ?? null, v6: net.v6, lines, routes, latency, down_mbps: bw?.down ?? null, up_mbps: bw?.up ?? null }

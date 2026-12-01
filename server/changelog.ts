@@ -103,8 +103,7 @@ const COPY = {
 } as const
 
 const CSS = `
-.hero-sm { padding-block: var(--space-12) var(--space-8); }
-.hero-sm .lead a { color: var(--color-neutral-900); text-decoration: underline; text-underline-offset: 3px; }
+.lead a { color: var(--color-neutral-900); text-decoration: underline; text-underline-offset: 3px; }
 .releases { margin: 0 0 var(--space-12); padding: 0; list-style: none; }
 .release { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: var(--space-8); padding-block: var(--space-8); border-top: 1px solid var(--color-neutral-200); scroll-margin-top: var(--space-16); }
 .release-meta { position: sticky; top: calc(var(--space-16) + var(--space-6)); align-self: start; display: grid; gap: var(--space-1); justify-items: start; }
@@ -116,13 +115,11 @@ const CSS = `
 .release-latest { margin: var(--space-2) 0 0 var(--space-6); padding: 0 var(--space-2); border-radius: var(--radius-sm); background: var(--color-primary-soft); color: var(--color-primary-strong); font-size: var(--text-xs); font-weight: 600; }
 .release-body { display: grid; gap: var(--space-6); }
 .change-kind { margin: 0 0 var(--space-2); font-size: var(--text-sm); font-weight: 600; color: var(--color-neutral-500); }
-.changes { margin: 0; padding: 0; list-style: none; font-size: var(--text-sm); color: var(--color-neutral-700); }
 .changes li { display: flex; gap: var(--space-3); padding-block: var(--space-2); border-bottom: 1px solid var(--color-neutral-100); }
 .changes li::before { flex: none; content: "·"; color: var(--color-neutral-400); }
 .changes.added li::before { content: "+"; color: var(--color-primary-strong); }
 .changes code { padding: 0 var(--space-1); border-radius: var(--radius-sm); background: var(--color-neutral-100); color: var(--color-neutral-900); font: inherit; overflow-wrap: anywhere; }
 @media (max-width: 720px) {
-  .hero-sm { padding-block: var(--space-8) var(--space-6); }
   .release { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); padding-block: var(--space-6); }
   .release-meta { position: static; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-3); }
   .release-meta time { padding-left: 0; }
@@ -141,7 +138,7 @@ function renderPage(lang: Lang, log: { intro: string, releases: Release[] }): st
 ${siteHeader(lang, "changelog")}
 
 <main class="wrap">
-  <div class="hero hero-sm">
+  <div class="hero">
     <p class="eyebrow">sh.cd · ${t.eyebrow} v${VERSION}</p>
     <h1>${t.heading}</h1>
     <p class="lead">${inline(log.intro)} <a href="${raw}">${t.raw}</a></p>

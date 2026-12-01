@@ -6,7 +6,11 @@
 // 访客可见文案不写实现细节 (后端 / 缓存 / 接口名等)。
 
 import { BANNER_LOGO, type Lang } from "./render/base"
-import { ansiToHtml, cleanipLogo, escapeHtml, href, icon, pageHead, siteFooter, siteHeader } from "./site"
+import { copyScript, tabScript } from "./page-script"
+import {
+  COMMAND, COMMAND_CSS, COPY_LABEL, REPORT_CSS, ansiToHtml, cleanipLogo, commandBox,
+  escapeHtml, href, icon, pageHead, siteFooter, siteHeader,
+} from "./site"
 import { VERSION } from "./version"
 import { sampleReports, type SampleTab } from "./sample"
 
@@ -23,8 +27,6 @@ function reportHtml(report: string): string {
 
 // —— 文案 ——
 
-const COMMAND = "bash <(curl -Ls https://sh.cd)"
-
 interface Copy {
   title: string
   description: string
@@ -32,8 +34,6 @@ interface Copy {
   changelog: string
   heading: [string, string]
   lead: string
-  copy: string
-  copied: string
   meta: string[]
   stats: Array<[num: string, unit: string, label: string]>
   sampleTitle: string
@@ -62,8 +62,6 @@ const COPY: Record<Lang, Copy> = {
     changelog: "更新日志",
     heading: ["一行命令，", "给服务器做一次全面体检"],
     lead: "硬件与性能、IP 纯净度与解锁、BGP 与三网回程、国内外带宽，一口气测完，最后给一屏适合截图的总览。",
-    copy: "复制",
-    copied: "已复制",
     meta: ["只需要 bash 与 curl", "Linux / macOS", "全检约 5 分钟", "中途不用操作", "结果页一键分享"],
     stats: [["31", "省", "三网延迟走势"], ["9", "项", "流媒体与 AI 解锁"], ["12", "家", "邮箱 25 端口握手"], ["3", "城", "三网回程线路识别"]],
     sampleTitle: "示例报告",
@@ -140,8 +138,6 @@ const COPY: Record<Lang, Copy> = {
     changelog: "Changelog",
     heading: ["One command,", "a full server check-up"],
     lead: "Hardware and benchmarks, IP purity and unlocks, BGP and return routes to China, bandwidth at home and abroad — all in one run, ending with a one-screen summary.",
-    copy: "Copy",
-    copied: "Copied",
     meta: ["bash + curl only", "Linux / macOS", "About 5 min", "No prompts along the way", "Shareable results page"],
     stats: [["31", "", "provinces × 3 carriers"], ["9", "", "streaming & AI unlocks"], ["12", "", "mail providers on port 25"], ["3", "", "cities of return routes"]],
     sampleTitle: "Sample report",
@@ -213,59 +209,72 @@ const COPY: Record<Lang, Copy> = {
   },
 }
 
+const HOME_CSS = `
+.home-hero { padding-block: var(--space-16) var(--space-12); }
+.eyebrow-link { margin-left: var(--space-2); color: var(--color-primary-strong); }
+.eyebrow-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 
+.cursor { display: inline-block; width: 0.6em; height: 1.1em; margin-left: var(--space-1); background: var(--color-primary); vertical-align: text-bottom; animation: blink 1.1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.term .cursor { height: 1.2em; margin: 0; }
+.term .logo { display: block; line-height: 1.25; }
 
-const SCRIPT = (t: Copy) => `
-(function () {
-  function copyText(text) {
-    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
-    var ta = document.createElement("textarea");
-    ta.value = text; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
-    document.body.appendChild(ta); ta.select();
-    try { document.execCommand("copy"); } finally { document.body.removeChild(ta); }
-    return Promise.resolve();
-  }
-  var ICON_COPY = ${JSON.stringify(icon("copy", 16))};
-  var ICON_CHECK = ${JSON.stringify(icon("check", 16))};
-  document.querySelectorAll("[data-copy]").forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      copyText(btn.getAttribute("data-copy")).then(function () {
-        var label = btn.querySelector(".label");
-        btn.classList.add("done");
-        btn.querySelector(".icon").outerHTML = ICON_CHECK;
-        if (label) label.textContent = ${JSON.stringify(t.copied)};
-        clearTimeout(btn._t);
-        btn._t = setTimeout(function () {
-          btn.classList.remove("done");
-          btn.querySelector(".icon").outerHTML = ICON_COPY;
-          if (label) label.textContent = ${JSON.stringify(t.copy)};
-        }, 1600);
-      });
-    });
-  });
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: var(--space-12); border-top: 1px solid var(--color-neutral-200); }
+.stat { padding: var(--space-4) var(--space-4) 0 0; }
+.stat b { display: flex; align-items: baseline; gap: var(--space-1); font-size: var(--text-2xl); font-weight: 600; line-height: 1.25; }
+.stat small { font-size: var(--text-sm); font-weight: 400; color: var(--color-neutral-500); }
+.stat span { font-size: var(--text-sm); color: var(--color-neutral-500); }
 
-  var tabs = Array.prototype.slice.call(document.querySelectorAll('[role="tab"]'));
-  function select(tab, focus) {
-    tabs.forEach(function (x) {
-      var on = x === tab;
-      x.setAttribute("aria-selected", on ? "true" : "false");
-      x.tabIndex = on ? 0 : -1;
-      var panel = document.getElementById(x.getAttribute("aria-controls"));
-      panel.hidden = !on;
-      if (on) panel.scrollTop = 0;
-    });
-    if (focus) tab.focus();
-  }
-  tabs.forEach(function (tab, i) {
-    tab.addEventListener("click", function () { select(tab, false); });
-    tab.addEventListener("keydown", function (e) {
-      var d = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
-      if (!d) return;
-      e.preventDefault();
-      select(tabs[(i + d + tabs.length) % tabs.length], true);
-    });
-  });
-})();
+/* —— 章节标题: 呼应终端报告的阶段标题条 —— */
+.sec-head { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-6); }
+.sec-head::before { content: ""; width: var(--space-3); height: var(--space-3); background: var(--color-primary); }
+.sec-head h2 { margin: 0; font-size: var(--text-lg); font-weight: 600; line-height: 1.25; white-space: nowrap; }
+.sec-head .rule { flex: 1; height: 1px; background: var(--color-neutral-200); }
+.sec-head .sec-meta { font-size: var(--text-sm); color: var(--color-neutral-400); white-space: nowrap; }
+
+/* —— 检测内容 —— */
+.stages { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-8); margin: 0; padding: 0; list-style: none; }
+.stage { padding-top: var(--space-4); border-top: 2px solid var(--color-neutral-900); }
+.stage-top { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
+.stage-no { font-size: var(--text-sm); color: var(--color-primary-strong); font-weight: 600; }
+.stage-flag { font-size: var(--text-xs); padding: 0 var(--space-2); border: 1px solid var(--color-neutral-300); border-radius: var(--radius-sm); color: var(--color-neutral-500); }
+.stage h3 { margin: var(--space-2) 0 0; font-size: var(--text-lg); font-weight: 600; line-height: 1.25; }
+.stage-time { margin: var(--space-1) 0 var(--space-4); font-size: var(--text-sm); color: var(--color-neutral-400); }
+.stage li { display: flex; gap: var(--space-2); padding-block: var(--space-2); border-bottom: 1px solid var(--color-neutral-100); }
+.stage li::before { content: "·"; color: var(--color-neutral-400); }
+
+/* —— 参数与示例 —— */
+.opts { display: grid; grid-template-columns: max-content minmax(0, 1fr); margin: 0; font-size: var(--text-sm); }
+.opts dt, .opts dd { margin: 0; padding-block: var(--space-2); border-bottom: 1px solid var(--color-neutral-100); }
+.opts dt { padding-right: var(--space-6); font-weight: 600; white-space: pre; }
+.opts dd { color: var(--color-neutral-500); overflow-wrap: anywhere; }
+.examples { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.example { border: 1px solid var(--color-neutral-200); border-radius: var(--radius-md); background: var(--color-neutral-50); }
+.example-note { padding: var(--space-2) var(--space-4) 0; font-size: var(--text-xs); color: var(--color-neutral-500); }
+.example-row { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-1) var(--space-2) var(--space-2) var(--space-4); }
+.example code { flex: 1; min-width: 0; overflow-wrap: anywhere; font: 400 var(--text-sm)/1.5 var(--font-mono); }
+.btn-ghost { display: inline-flex; align-items: center; justify-content: center; width: var(--space-8); height: var(--space-8); flex: none; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--color-neutral-500); cursor: pointer; }
+.btn-ghost:hover { background: var(--color-neutral-200); color: var(--color-neutral-900); }
+.btn-ghost.done { color: var(--color-primary-strong); }
+
+@media (max-width: 960px) {
+  .stages { grid-template-columns: minmax(0, 1fr); gap: var(--space-6); }
+}
+
+@media (max-width: 720px) {
+  .sec-head .rule { display: none; }
+  .sec-head .sec-meta { min-width: 0; margin-left: auto; overflow: hidden; text-overflow: ellipsis; font-size: var(--text-xs); }
+  .eyebrow-link { margin-left: 0; }
+  .home-hero { padding-block: var(--space-12) var(--space-8); }
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stat:nth-child(3) { padding-left: 0; border-left: 0; }
+  .stat:nth-child(n + 3) { border-top: 1px solid var(--color-neutral-200); margin-top: var(--space-4); }
+  .opts dt { white-space: normal; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cursor { animation: none; }
+}
 `
 
 const cache = new Map<Lang, string>()
@@ -277,19 +286,16 @@ export function landingPage(lang: Lang): string {
   const reports = sampleReports(lang)
   const order: SampleTab[] = ["summary", "hw", "ip", "net"]
 
-  const html = `${pageHead(lang, "home", t.title, t.description, "", { analytics: true })}
+  const html = `${pageHead(lang, "home", t.title, t.description, COMMAND_CSS + REPORT_CSS + HOME_CSS, { analytics: true })}
 <body>
 ${siteHeader(lang, "home")}
 
 <main class="wrap">
-  <div class="hero">
+  <div class="home-hero">
     <p class="eyebrow">${t.eyebrow.replace("{logo}", cleanipLogo(14))}<a class="eyebrow-link" href="${href("changelog", lang)}">v${VERSION} · ${t.changelog} →</a></p>
     <h1>${t.heading[0]}<br><span class="dim">${t.heading[1]}</span></h1>
     <p class="lead">${t.lead}</p>
-    <div class="cmd">
-      <code><span class="prompt">$</span>${escapeHtml(COMMAND)}<span class="cursor" aria-hidden="true"></span></code>
-      <button class="btn-primary" type="button" data-copy="${escapeHtml(COMMAND)}">${icon("copy", 16)}<span class="label">${t.copy}</span></button>
-    </div>
+    ${commandBox(lang, true)}
     <ul class="meta">
       ${t.meta.map((m) => `<li>${m}</li>`).join("")}
     </ul>
@@ -332,7 +338,7 @@ ${siteHeader(lang, "home")}
       <div>
         <h3 class="sub">${t.examplesTitle}</h3>
         <ul class="examples">
-          ${t.examples.map(([cmd, note]) => `<li class="example"><div class="example-note">${escapeHtml(note)}</div><div class="example-row"><code>${escapeHtml(cmd)}</code><button class="btn-ghost" type="button" data-copy="${escapeHtml(cmd)}" aria-label="${t.copy}">${icon("copy", 16)}</button></div></li>`).join("\n          ")}
+          ${t.examples.map(([cmd, note]) => `<li class="example"><div class="example-note">${escapeHtml(note)}</div><div class="example-row"><code>${escapeHtml(cmd)}</code><button class="btn-ghost" type="button" data-copy="${escapeHtml(cmd)}" aria-label="${COPY_LABEL[lang]}">${icon("copy", 16)}</button></div></li>`).join("\n          ")}
         </ul>
       </div>
     </div>
@@ -348,7 +354,8 @@ ${siteHeader(lang, "home")}
 </main>
 
 ${siteFooter(lang)}
-<script>${SCRIPT(t)}</script>
+<script>${copyScript(lang)}
+${tabScript(true)}</script>
 </body>
 </html>
 `

@@ -108,6 +108,11 @@ const NATIVE: Record<string, { text: Pair, tone: Tone }> = {
   "Unannounced IP": { text: ["未通告", "Unannounced"], tone: "neutral" },
 }
 
+export function nativeLabel(raw: string, lang: Lang): { text: string, tone: Tone } {
+  const label = Object.hasOwn(NATIVE, raw) ? NATIVE[raw] : undefined
+  return label ? { text: label.text[lang === "zh" ? 0 : 1], tone: label.tone } : { text: raw, tone: "neutral" }
+}
+
 const ASN_TYPES: Record<string, Pair> = {
   isp: ["ISP", "ISP"],
   residential: ["ISP", "ISP"],
@@ -339,9 +344,8 @@ export function renderIpSections(R: Renderer, r: IpReport & { ip: string }): str
     out.push(row(text("ipType"), t ? badge(L(t.text), t.tone) : badge(raw, "neutral")))
   }
   if (pur.native_label) {
-    const raw = String(pur.native_label)
-    const t = NATIVE[raw]
-    out.push(row(text("native"), t ? badge(L(t.text), t.tone) : badge(raw, "neutral")))
+    const label = nativeLabel(String(pur.native_label), lang)
+    out.push(row(text("native"), badge(label.text, label.tone)))
   }
   if (typeof pur.residential_probability === "number") {
     out.push(row(text("residential"), `${pur.residential_probability}%`))

@@ -314,26 +314,22 @@ pci_names() {
 	sed -E 's/^[0-9a-fA-F:.]+ [^:]+: //; s/ \(rev [0-9a-f]+\)$//' | tr -d '|;' | awk '!s[$0]++' | head -n 4 | paste -sd';' -
 }
 
-cpu_usage() {
+# 同一采样窗口的 CPU 占用、宿主偷用和 IO 等待，输出 usage%|steal%|iowait%。
+cpu_sample() {
+	local first second
 	[ -r /proc/stat ] || return 0
-	local a b
-	a=$(head -n1 /proc/stat)
+	IFS= read -r first </proc/stat || return 0
 	sleep 0.5
-	b=$(head -n1 /proc/stat)
-	printf '%s\n%s\n' "$a" "$b" | awk '{ idle = $5 + $6; tot = 0; for (i = 2; i <= NF; i++) tot += $i
-		if (NR == 1) { i1 = idle; t1 = tot } else if (tot > t1) printf "%.0f", (1 - (idle - i1) / (tot - t1)) * 100 }'
-}
-
-# 宿主偷用 (steal) 与 IO 等待占比: /proc/stat 第一行第 9 列是 steal、第 6 列是 iowait, 都是累计值, 同样采两次算差值。
-# 虚拟机看超售主要看这一项, 输出 steal%|iowait% (取整)
-cpu_steal() {
-	[ -r /proc/stat ] || return 0
-	local a b
-	a=$(head -n1 /proc/stat)
-	sleep 0.5
-	b=$(head -n1 /proc/stat)
-	printf '%s\n%s\n' "$a" "$b" | awk '{ st = $9; io = $6; tot = 0; for (i = 2; i <= NF; i++) tot += $i
-		if (NR == 1) { s1 = st; w1 = io; t1 = tot } else if (tot > t1) printf "%d|%d", (st - s1) / (tot - t1) * 100, (io - w1) / (tot - t1) * 100 }'
+	IFS= read -r second </proc/stat || return 0
+	printf '%s\n%s\n' "$first" "$second" | awk '{
+		total = 0; for (i = 2; i <= NF; i++) total += $i
+		idle = $5 + $6
+		if (NR == 1) { t = total; prev_idle = idle; steal = $9; io = $6 }
+		else if (total > t) {
+			delta = total - t
+			printf "%.0f|%d|%d", (1 - (idle - prev_idle) / delta) * 100, ($9 - steal) * 100 / delta, ($6 - io) * 100 / delta
+		}
+	}'
 }
 
 # 跑分目录: 当前目录、家目录等里第一个可写且不是内存盘的
@@ -407,7 +403,7 @@ hw_collect() {
 }
 
 hw_collect_cpu() {
-	local d="$1" info model threads sockets per cores mhz flags="" fl x s
+	local d="$1" info model threads sockets per cores mhz flags="" fl x sample
 	info=$(LC_ALL=C lscpu 2>/dev/null)
 	lv() { printf '%s\n' "$info" | sed -n "s/^$1:[[:space:]]*//p" | head -n1; }
 	model=$(lv 'Model name')
@@ -421,9 +417,9 @@ hw_collect_cpu() {
 	mhz=$(lv 'CPU MHz')
 	[ -z "$mhz" ] && mhz=$(grep -m1 'cpu MHz' /proc/cpuinfo 2>/dev/null | cut -d: -f2 | tr -d ' ')
 	[ -z "$mhz" ] && mhz=$(lv 'CPU max MHz')
-	put "$d" hw_cpu "$(clean "$model")|$cores|$threads|${sockets:-1}|${mhz%%.*}|$(cpu_usage)"
-	s=$(cpu_steal)
-	[ -n "$s" ] && put "$d" hw_csteal "$s"
+	sample=$(cpu_sample)
+	put "$d" hw_cpu "$(clean "$model")|$cores|$threads|${sockets:-1}|${mhz%%.*}|${sample%%|*}"
+	[ -n "$sample" ] && put "$d" hw_csteal "${sample#*|}"
 	# 新版 lscpu 给的是所有实例的合计, 例 "512 KiB (16 instances)"; 原样交上去, 报告里换算成每个实例
 	put "$d" hw_cache "$(clean "$(lv 'L1d cache')")|$(clean "$(lv 'L1i cache')")|$(clean "$(lv 'L2 cache')")|$(clean "$(lv 'L3 cache')")"
 	fl=" $(grep -m1 -E '^(flags|Features)' /proc/cpuinfo 2>/dev/null | cut -d: -f2) $(sysctl -n machdep.cpu.features machdep.cpu.leaf7_features 2>/dev/null | tr 'A-Z.' 'a-z_' | tr '\n' ' ') "

@@ -7,6 +7,7 @@ const DATA = mkdtempSync(join(tmpdir(), "shcd-market-"));
 process.env.DATA_DIR = DATA;
 afterAll(() => rmSync(DATA, { recursive: true, force: true }));
 
+const { parseIpcheckFields } = await import("../server/render/local");
 const { parseHw } = await import("../server/render/hw");
 const M = await import("../server/market");
 const { resultId } = await import("../server/results");
@@ -27,6 +28,14 @@ describe("交易市场体检要点", () => {
       virt: "kvm", cpu_model: "AMD EPYC 7B13", cores: 2, mem_bytes: 2147483648, disk_bytes: 42949672960,
       bench_single: 1862, bench_multi: 3598, r4q32_read: 319488, r4q32_write: 293888,
     });
+  });
+
+  test("SMTP 25 区分已连通、连不上和未检测", () => {
+    const smtp25 = (fields: Record<string, string>) => M.marketLocal(parseIpcheckFields(fields)).smtp25;
+    expect(smtp25({ mail_gmx: "reject", mail_sina: "fail" })).toBe(true);
+    expect(smtp25({ mail_gmx: "ok" })).toBe(true);
+    expect(smtp25({ mail_gmx: "fail", mail_gmx_587: "ok" })).toBe(false);
+    expect(smtp25({})).toBeNull();
   });
 
   test("合并: 各阶段要点累积, IPv4 / IPv6 出口分开记", () => {

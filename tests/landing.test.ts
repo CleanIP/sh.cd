@@ -1,4 +1,5 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, mock, test } from "bun:test";
+import { runInNewContext } from "node:vm";
 import { landingPage } from "../server/landing";
 import { changelogPage } from "../server/changelog";
 import { HITS_SLOT, withHits } from "../server/site";
@@ -31,6 +32,54 @@ describe("首页", () => {
     // 只允许文档示例段、内网、公共 DNS 与国内骨干网回程跳
     const allowed = /^(203\.0\.113\.|10\.|127\.|8\.8\.8\.8$|59\.43\.|218\.105\.|219\.158\.|223\.120\.|221\.183\.|106\.120\.|101\.95\.|61\.49\.)/;
     expect(ips.filter((ip) => !allowed.test(ip))).toEqual([]);
+  });
+});
+
+describe("首页复制命令", () => {
+  test.each([
+    { mode: "剪贴板可用", allowed: true, fallback: false, success: true },
+    { mode: "剪贴板拒绝后回退成功", allowed: false, fallback: true, success: true },
+    { mode: "两种方式均失败", allowed: false, fallback: false, success: false },
+  ])("$mode", async ({ allowed, fallback, success }) => {
+    const command = "bash <(curl -Ls https://sh.cd)";
+    const label = { textContent: "复制" };
+    const icon = { outerHTML: "<svg></svg>" };
+    const area = { value: "", style: {}, select: mock(), remove: mock() };
+    const writeText = mock(async (_text: string) => {
+      if (!allowed) throw new Error("NotAllowedError");
+    });
+    const execCommand = mock(() => fallback);
+    let click!: () => Promise<void>;
+    let restore!: () => void;
+    const button = {
+      dataset: { copy: command },
+      querySelector: (selector: string) => selector === ".label" ? label : icon,
+      classList: { toggle: mock(), remove: mock() },
+      addEventListener: (_event: string, listener: typeof click) => { click = listener; },
+    };
+    const document = {
+      querySelectorAll: (selector: string) => selector === "[data-copy]" ? [button] : [],
+      createElement: () => area, body: { appendChild: mock() }, execCommand,
+    };
+    const script = landingPage("zh").match(/<script>([\s\S]*?)<\/script>/)![1]!;
+    runInNewContext(script, {
+      document, navigator: { clipboard: { writeText } }, window: { isSecureContext: true },
+      clearTimeout() {}, setTimeout(callback: () => void) { restore = callback; },
+    });
+
+    await click();
+    expect(writeText).toHaveBeenCalledWith(command);
+    expect(execCommand).toHaveBeenCalledTimes(allowed ? 0 : 1);
+    if (!allowed) {
+      expect(area.value).toBe(command);
+      expect(area.select).toHaveBeenCalledTimes(1);
+      expect(area.remove).toHaveBeenCalledTimes(1);
+    }
+    expect(label.textContent).toBe(success ? "已复制" : "复制失败");
+    expect(button.classList.toggle).toHaveBeenCalledWith("done", success);
+    restore();
+    expect(label.textContent).toBe("复制");
+    expect(icon.outerHTML).toBe("<svg></svg>");
   });
 });
 

@@ -80,12 +80,11 @@ export async function handleReport(body: Form, caller: string): Promise<Reply> {
   const planned = /^\d{1,2}$/.test(one("stages") || "") ? Number(one("stages")) : 1
   // 交易市场体检 (-m 码): 只在保存结果页、且不是经代理检测时生效, 代理出口不是这台机器
   const marketCode = runKey && one("via") !== "proxy" && MARKET_CODE.test(one("market") || "") ? one("market")! : null
-  const market = (part: Partial<MarketData>) => {
-    if (!marketCode) return
+  const market = marketCode ? (part: Partial<MarketData>) => {
     const merged = mergeMarket(runKey!, marketCode, caller, part)
     // 不等推送结果, 免得拖慢终端报告; 先后到达由 CleanIP 按 updated 取新的
     if (merged) void pushMarket(marketCode, merged.id, merged.data)
-  }
+  } : undefined
   const blocked = () => text(403, zh
     ? "当前出口 IP 因程序化抓取已被限制访问。\n如属误封请到 https://cleanip.io/feedback 反馈。\n"
     : "This IP has been restricted due to automated scraping.\nIf this is a mistake, let us know at https://cleanip.io/feedback\n")
@@ -113,18 +112,23 @@ export async function handleReport(body: Form, caller: string): Promise<Reply> {
   }
   /**
    * 输出一个阶段: 终端报告 = 报告头与阶段标题条 + 内容 (+ 页脚)。
-   * 带运行密钥时, 同样的内容再按彩色 / 纯文本各排一次存进结果页 (build 必须是纯函数)。
+   * 带运行密钥时, 复用终端正文，只为归档补排另一种颜色 (build 必须是纯函数)。
    */
   const emit = (key: SectionKey, title: string | null, build: (X: Renderer) => string[], withFooter: boolean, facts: Partial<Record<FactKey, Fact>> = {}) => {
+    const lines = build(R)
     let link: string | null = null
     if (runKey) {
-      const section = (X: Renderer) => [...(title ? [stageBar(X, title, dur), ""] : []), ...build(X)].join("\n")
+      const section = (color: boolean) => {
+        const X = color === R.color ? R : createRenderer(lang, color, caller)
+        const body = X === R ? lines : build(X)
+        return title ? [stageBar(X, title, dur), "", ...body].join("\n") : body.join("\n")
+      }
       link = saveSection(runKey, { lang, version, planned, ip: R.ip(caller) },
-        { key, dur: title ? dur : null, ansi: section(createRenderer(lang, true, caller)), plain: section(createRenderer(lang, false, caller)) }, facts)
+        { key, dur: title ? dur : null, ansi: section(true), plain: section(false) }, facts)
     }
     if (title) header(title)
     else out.push("")
-    out.push(...build(R))
+    out.push(...lines)
     if (withFooter) footer(link)
     return done()
   }
@@ -136,7 +140,7 @@ export async function handleReport(body: Form, caller: string): Promise<Reply> {
     const hw = parseHw(body)
     if (asJson) return json({ ok: true, stage, hardware: hw })
     const fact = hw ? hwFact(hw, lang) : null
-    if (hw) market({ hw: marketHw(hw) })
+    if (hw) market?.({ hw: marketHw(hw) })
     return emit("hw", zh ? HW_TITLE[0] : HW_TITLE[1], (X) => (hw ? renderHw(X, hw) : []), single, fact ? { hw: fact } : {})
   }
 
@@ -165,7 +169,7 @@ export async function handleReport(body: Form, caller: string): Promise<Reply> {
     const net = parseNet(body)
     const bgp = await bgpInfo((await fetchIp(caller)).r)
     if (asJson) return json({ ok: true, stage, network: net && { ...net, routes: net.routes.map((r) => ({ ...r, line: line(r) })), routesLarge: net.routesLarge.map((r) => ({ ...r, line: line(r) })), routes6: net.routes6.map((r) => ({ ...r, line: line(r) })) }, bgp })
-    if (net) market({ net: marketNet(net) })
+    if (net) market?.({ net: marketNet(net) })
     return emit("net", zh ? NET_TITLE[0] : NET_TITLE[1], (X) => (net ? renderNet(X, net, bgp) : []), single, net ? netFacts(net, lang) : {})
   }
 
@@ -197,7 +201,7 @@ export async function handleReport(body: Form, caller: string): Promise<Reply> {
   }
   const key: SectionKey = one("via") === "proxy" ? "ipp" : caller.includes(":") ? "ip6" : "ip4"
   // 双栈时 IPv4 阶段的解锁结果为准, IPv6 阶段只补记出口 IP
-  market(key === "ip6" ? {} : { ...marketLocal(local), ...(r ? { ip: marketIp(r) } : {}) })
+  market?.(key === "ip6" ? {} : { ...marketLocal(local), ...(r ? { ip: marketIp(r) } : {}) })
   const fact = r ? ipFact(r, lang) : null
   return emit(key, zh ? "IP 质量" : "IP quality", (X) => [
     ...(r

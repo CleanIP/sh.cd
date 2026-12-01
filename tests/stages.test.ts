@@ -162,6 +162,16 @@ describe("网络质量", () => {
   });
 });
 
+test("总览按报告语言标明未通告 IP", () => {
+  for (const lang of ["zh", "en"] as const) {
+    const lines = renderSummary(createRenderer(lang, false), {
+      ip: { ok: true, purity: { native_label: "Unannounced IP" } },
+      hw: null, local: null, net: null, took: 0,
+    });
+    expect(lines.join("\n")).toContain(lang === "zh" ? "未通告" : "unannounced");
+  }
+});
+
 test("总览", () => {
   const fields = { ...HW, ...NET, media_netflix: "yes|US", media_claude: "no|HK", mail_gmail: "ok", mail_qq: "fail" };
   const lines = renderSummary(createRenderer("zh", false), {

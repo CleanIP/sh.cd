@@ -1,7 +1,7 @@
 // sh.cd 检测脚本跑完两项以上时的「体检总览」: 每一项压成两行结论, 适合截图。
 // 数据来自脚本最后一次提交的全部字段 (硬件 + IP + 网络) 与该 IP 的查询结果。
 
-import { ipTypeText, pad, W, width, type IpReport, type Pair, type Renderer } from "./base"
+import { ipTypeText, nativeLabel, pad, W, width, type IpReport, type Pair, type Renderer } from "./base"
 import type { HwData } from "./hw"
 import { dnsblHits } from "./ip"
 import type { IpcheckLocal } from "./local"
@@ -124,7 +124,10 @@ export function renderSummary(R: Renderer, parts: { hw: HwData | null, ip: IpRep
       const type = ipTypeText(String(pur.ip_type), lang).replace(/ IP$/, "")
       a.push(zh ? type : type.toLowerCase())
     }
-    if (pur.native_label) a.push(String(pur.native_label).startsWith("Native") ? (zh ? "原生" : "native") : (zh ? "广播" : "broadcast"))
+    if (pur.native_label) {
+      const label = nativeLabel(String(pur.native_label), lang).text.replace(/ IP$/, "")
+      a.push(zh ? label : label.toLowerCase())
+    }
     line(L(T.ip), a.join(" · "))
     const b: string[] = []
     if (typeof risk.risk_score === "number") b.push(`${zh ? "风险" : "risk"} ${risk.risk_score}`)
