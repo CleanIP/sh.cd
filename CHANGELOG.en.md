@@ -2,6 +2,16 @@
 
 New features and fixes in each release, newest first. Versions match the script's `-v` output.
 
+## v1.3.9 · 2026-12-02
+
+### Fixed
+
+- The home and result pages try a fallback when the browser refuses clipboard access. The button reports failure if both methods fail
+- When a mail server accepts the connection but refuses mail, the CleanIP Market now marks SMTP port 25 as open, matching the terminal report
+- The check-up summary now labels unannounced IPs correctly
+- The changelog and missing-result pages load fewer styles. The missing-result page loads only the script needed to copy the command
+- Saving a shareable report reuses the terminal output. On Linux, CPU usage, steal time and I/O wait share a sampling window, saving about half a second per hardware check
+
 ## v1.3.8 · 2026-11-29
 
 ### Added
