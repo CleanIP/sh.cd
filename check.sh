@@ -14,7 +14,7 @@
 # 兼容 bash 3.2 (macOS 自带版本): 不用关联数组 / mapfile / ${var,,}; 变量后面紧跟中文或符号时要写 ${var}
 # (UTF-8 区域设置下 bash 3.2 会把后面字符的首字节当成变量名, 输出乱码)。
 #
-# 源码: https://github.com/CleanIP/sh.cd    许可: MIT
+# 源码: https://github.com/gentpan/sh.cd    许可: MIT
 
 VERSION="1.3.9"
 API="${SHCD_API:-https://sh.cd}"
@@ -77,7 +77,7 @@ Run without options in a terminal to open the menu.
   -l zh|en      Language (-E = English)
   -h / -v       Help / version
 
-Source: https://github.com/CleanIP/sh.cd
+Source: https://github.com/gentpan/sh.cd
 EOF
 	else
 		cat <<EOF
@@ -109,7 +109,7 @@ sh.cd v$VERSION — CleanIP 服务器全面体检: 硬件与性能 · IP 质量 
   -l zh|en      语言 (-E 等同 -l en)
   -h / -v       帮助 / 版本
 
-源码: https://github.com/CleanIP/sh.cd
+源码: https://github.com/gentpan/sh.cd
 EOF
 	fi
 }

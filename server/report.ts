@@ -107,7 +107,7 @@ export async function handleReport(body: Form, caller: string): Promise<Reply> {
     const today = hits.today.toLocaleString("en-US")
     const total = hits.total.toLocaleString("en-US")
     out.push(paint(zh ? `  脚本检测: 今日 ${today} 次 · 累计 ${total} 次` : `  Script runs: ${today} today · ${total} total`, "gray"))
-    out.push(paint(zh ? "  源码: https://github.com/CleanIP/sh.cd" : "  Source: https://github.com/CleanIP/sh.cd", "gray"))
+    out.push(paint(zh ? "  源码: https://github.com/gentpan/sh.cd" : "  Source: https://github.com/gentpan/sh.cd", "gray"))
     out.push("")
   }
   /**

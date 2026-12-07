@@ -1,4 +1,4 @@
-// sh.cd 检测脚本 (github.com/CleanIP/sh.cd) 提交上来的本机检测结果: 解析 + 排版。
+// sh.cd 检测脚本 (github.com/gentpan/sh.cd) 提交上来的本机检测结果: 解析 + 排版。
 //
 // 脚本在用户机器上测流媒体 / AI 解锁、邮件 25 端口、三网 TCP 延迟与回程线路、DNS 出口、带宽, 以表单字段提交:
 //   media_<服务>=yes|US       yes | no | originals | web | fail, 竖线后是地区码 (Gemini 为三位码)
