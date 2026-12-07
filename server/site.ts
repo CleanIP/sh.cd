@@ -327,7 +327,7 @@ export function siteHeader(lang: Lang, page: Page, path?: string): string {
       <a class="hide-sm" href="${anchor("#options")}">${c.nav.options}</a>
       <a class="hide-sm" href="${anchor("#data")}">${c.nav.data}</a>
       <a href="${href("changelog", lang)}"${current("changelog")}>${c.nav.changelog}</a>
-      <a class="ext" href="https://github.com/gentpan/sh.cd">GitHub${icon("arrow", 16)}</a>
+      <a class="ext" href="https://github.com/CleanIP/sh.cd">GitHub${icon("arrow", 16)}</a>
       <a class="lang" href="${href(page, lang === "zh" ? "en" : "zh", "", path)}" hreflang="${lang === "zh" ? "en" : "zh-CN"}">${c.switchLang}</a>
     </nav>
   </div>
@@ -355,7 +355,7 @@ export function siteFooter(lang: Lang): string {
     <span class="hits">${HITS_SLOT}</span>
     <div class="links">
       <a href="${href("changelog", lang)}">${c.nav.changelog}</a>
-      <a href="https://github.com/gentpan/sh.cd">${c.source}</a>
+      <a href="https://github.com/CleanIP/sh.cd">${c.source}</a>
       <a class="footer-logo" href="https://cleanip.io${lang === "en" ? "/en" : ""}">${cleanipLogo(16)}</a>
       <a href="https://github.com/ahatem/IoskeleyMono">${c.font} Ioskeley Mono</a>
     </div>
